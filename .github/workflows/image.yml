@@ -53,22 +53,22 @@ jobs:
         with:
           username: jyok1m
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Refuser un tag deja publie
+      - name: Verifier le tag prod
+        id: check_prod
         env:
-          REF_PROD: docker.io/jyok1m/ipseis-frontend:sha-${{ github.sha }}
-          REF_DEV: docker.io/jyok1m/ipseis-frontend:sha-${{ github.sha }}-dev
+          REF: docker.io/jyok1m/ipseis-frontend:sha-${{ github.sha }}
         run: |
-          for ref in "$REF_PROD" "$REF_DEV"; do
-            if out=$(docker buildx imagetools inspect "$ref" 2>&1); then
-              echo "Le tag $ref existe deja : un tag sha ne se reecrit pas." >&2
-              exit 1
-            fi
+          if out=$(docker buildx imagetools inspect "$REF" 2>&1); then
+            echo "Le tag $REF existe deja : push saute, un tag sha ne se reecrit pas."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
             case "$out" in
-              *"not found"*) ;;
+              *"not found"*) echo "published=false" >> "$GITHUB_OUTPUT" ;;
               *) echo "$out" >&2; exit 1 ;;
             esac
-          done
+          fi
       - id: push_prod
+        if: steps.check_prod.outputs.published != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -78,7 +78,22 @@ jobs:
           build-args: |
             NEXT_PUBLIC_SITE_URL=https://ipseis.fr
             NEXT_PUBLIC_CATALOGUE_PDF_ENABLED=false
+      - name: Verifier le tag dev
+        id: check_dev
+        env:
+          REF: docker.io/jyok1m/ipseis-frontend:sha-${{ github.sha }}-dev
+        run: |
+          if out=$(docker buildx imagetools inspect "$REF" 2>&1); then
+            echo "Le tag $REF existe deja : push saute, un tag sha ne se reecrit pas."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            case "$out" in
+              *"not found"*) echo "published=false" >> "$GITHUB_OUTPUT" ;;
+              *) echo "$out" >&2; exit 1 ;;
+            esac
+          fi
       - id: push_dev
+        if: steps.check_dev.outputs.published != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -90,10 +105,10 @@ jobs:
             NEXT_PUBLIC_CATALOGUE_PDF_ENABLED=false
       - name: Digests
         env:
-          DIGEST_PROD: ${{ steps.push_prod.outputs.digest }}
-          DIGEST_DEV: ${{ steps.push_dev.outputs.digest }}
+          REF_PROD: docker.io/jyok1m/ipseis-frontend:sha-${{ github.sha }}
+          REF_DEV: docker.io/jyok1m/ipseis-frontend:sha-${{ github.sha }}-dev
         run: |
-          {
-            echo "docker.io/jyok1m/ipseis-frontend:sha-${GITHUB_SHA}@${DIGEST_PROD}"
-            echo "docker.io/jyok1m/ipseis-frontend:sha-${GITHUB_SHA}-dev@${DIGEST_DEV}"
-          } >> "$GITHUB_STEP_SUMMARY"
+          for ref in "$REF_PROD" "$REF_DEV"; do
+            digest=$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')
+            echo "${ref}@${digest}" >> "$GITHUB_STEP_SUMMARY"
+          done
