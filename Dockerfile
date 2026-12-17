@@ -4,7 +4,7 @@
 # sans devDependencies, sans sources TS, sans cache npm.
 # ---------------------------------------------------------------------------
 
-FROM node:24-alpine AS base
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
@@ -23,7 +23,7 @@ ENV DOCKER_BUILD=1
 # NEXT_PUBLIC_* : inlinées dans le bundle au build, elles doivent être connues
 # ici. Ne restent que celles qui alimentent des pages prérendues (SEO, drapeau
 # catalogue) — BACKEND_URL est passée au runtime, cf. le bloc `environment` du
-# compose, ce qui rend l'image identique entre dev et prod.
+# compose, ce qui impose une image par environnement (sha-<sha>, sha-<sha>-dev).
 ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_CATALOGUE_PDF_ENABLED=false
 ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} \
